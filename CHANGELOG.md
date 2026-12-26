@@ -9,4 +9,5 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Added NuGet package validator with text and JSON output
 - Initial project structure from the factory utility template.

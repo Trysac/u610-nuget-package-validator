@@ -1,31 +1,36 @@
 # Architecture
 
-## Purpose
+## Overview
 
-`Trysac.NugetPackageValidator` is a small, dependency-free .NET library: Validates NuGet packages before release: metadata, readme, licence, SourceLink, deterministic build and symbols, with text and JSON output
+Trysac.NugetPackageValidator is a .NET class library with a CLI entry point that validates NuGet packages without extracting them.
 
-## Shape
+## Key decisions
 
-```text
-caller code --> namespace Trysac.NugetPackageValidator (src/)
-                    |
-                    +-- static classes with pure functions; no I/O, no global mutable state
-                    +-- internal helpers (optional)
-```
+- Use `NuGet.Packaging` as the only runtime dependency for reading .nupkg files.
+- Implement a minimal PE/COFF parser to inspect debug directories for the Reproducible entry and embedded PDBs.
+- Assembly rules (`NPV010`–`NPV012`) apply only to managed assemblies (non-empty CLI header) under `lib/` or `ref/`; native DLLs and non-PE files are skipped.
+- A PDB (embedded, in the package or in the sibling `.snupkg` at the same TFM-relative path) is accepted only when its portable PDB id (GUID and stamp) matches the assembly's CodeView debug directory entry.
+- Detect SourceLink by scanning the PDB bytes for the well-known GUID `CC110556-A091-4D38-9FEC-25AB9A351A6A`.
+- The CLI is built from the same project using a separate `Cli` configuration that sets `OutputType=Exe` and `UseAppHost=false`.
 
-- **Public API**: every `public` type and member of the assembly. `internal` types may change
-  without a major version.
-- **Errors**: invalid input throws an `ArgumentException` subclass of the library (such as
-  `BlankInputException`) documented with `<exception>`; null arguments throw
-  `ArgumentNullException`. The library never writes to the console or exits.
-- **Side effects**: none. If a feature needs I/O, accept a `Stream`, a `TextReader` or a small
-  interface instead of opening resources, and record the choice in an ADR.
+## Rules
 
-## Quality contract
+- `NPV001`: missing description
+- `NPV002`: missing license
+- `NPV003`: missing readme
+- `NPV004`: missing repository commit
+- `NPV005`: missing projectUrl
+- `NPV006`: readme/icon file missing from package
+- `NPV010`: assembly lacks SourceLink in PDB
+- `NPV011`: assembly lacks Reproducible debug directory entry
+- `NPV012`: assembly lacks symbols
+- `NPV020`: entry path contains `..`
+- `NPV021`: package entry count exceeds maximum
 
-`scripts/Check/` is the single definition of the gates; `fabrica.json` tells the factory and CI how
-to run it. See [TESTING.md](TESTING.md).
+## Security
 
-## Decisions
-
-Architecture decisions are recorded in [decisions/](decisions/) as numbered ADRs.
+- `MaxEntries` limits the number of entries (default 10,000).
+- Each inspected entry is read with a 64 MiB cap, the total inspected data is capped at 256 MiB, and embedded PDB decompression is capped at 64 MiB (including the declared uncompressed size), so crafted archives cannot exhaust memory.
+- PE and debug directory offsets are bounds-checked with 64-bit arithmetic.
+- Path traversal entries are detected and reported.
+- No files are extracted to disk.
