@@ -21,4 +21,8 @@
     <None Include="../README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 
+  <ItemGroup>
+    <PackageReference Include="NuGet.Packaging" Version="7.9.1" />
+  </ItemGroup>
+
 </Project>

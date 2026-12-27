@@ -1,27 +1,18 @@
-# Security notes
+# Security
 
 ## Threat model
 
-`Trysac.NugetPackageValidator` is a pure library without I/O. The main risks are:
+The validator opens a local `.nupkg` file passed on the command line and reads its entries in place. It does not download, publish or extract package contents to disk.
 
-- **Supply chain**: a compromised NuGet package, SDK or CI action. Mitigation: base class library
-  only, every package pinned to an exact version with a committed `packages.lock.json` restored in
-  locked mode, `dotnet list package --vulnerable` (the NuGet advisory database) and OSV-Scanner over
-  the lock files in the gates, Dependabot weekly updates, actions pinned by commit SHA, minimal
-  workflow permissions, the SDK pinned in `global.json`.
-- **Leaked secrets**: tokens committed by mistake. Mitigation: `gitleaks` runs in the local gates
-  and in CI; `.env` files are git-ignored.
-- **Insecure code**: command injection, unsafe deserialization, disabled TLS validation.
-  Mitigation: the .NET analyzers (`latest-recommended`, including the security rules) and nullable
-  warnings as errors, and the factory's Semgrep rules (`.semgrep/factory-rules.yml`, `nosemgrep`
-  ignored); fix the code instead of silencing it.
-- **Untrusted input**: callers may pass hostile strings. Mitigation: validate input and throw
-  explicit, documented exceptions; never deserialize untrusted bytes with `BinaryFormatter`;
-  never start a shell with untrusted data.
+Defended:
+- Path traversal entries: an entry path containing `..` is reported as `NPV020`.
+- Entry count denial of service: packages with more than `MaxEntries` entries (default 10,000) are reported as `NPV021`.
+- Large entries and zip bombs: each inspected entry is read with a 64 MiB cap, total inspected data is capped at 256 MiB, and embedded PDB decompression is capped at 64 MiB including the declared uncompressed size; the deflate output is counted.
+- Malformed PE files: PE and debug directory offsets and sizes are bounds-checked with 64-bit arithmetic; non-managed images are skipped.
+- No files are written to disk.
 
-## Publishing
-
-Releases are git tags; publishing to nuget.org needs an account and an API key, which are never
-stored in the repository.
-
-To report a vulnerability, see [SECURITY.md](../SECURITY.md).
+Not defended:
+- Signature verification against a certificate authority is out of scope.
+- Publishing packages or uploading to a registry is out of scope.
+- API compatibility between package versions is out of scope.
+- The tool does not scan for vulnerabilities or secrets.
